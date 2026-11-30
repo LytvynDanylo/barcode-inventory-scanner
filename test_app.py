@@ -67,10 +67,27 @@ class GestureDebouncerTests(unittest.TestCase):
         points[2] = (0.5, 0.4)
         points[3] = (0.5, 0.6)
         points[4] = (0.5, 0.8)
-        hand = type("Hand", (), {
+        self.assertEqual(classify_gesture(self.make_hand(points)), "THUMBS_DOWN")
+
+    def test_index_finger_up_and_down_are_distinct_gestures(self):
+        points = [(0.5, 0.5)] * 21
+        points[5] = (0.5, 0.5)
+        points[6] = (0.5, 0.4)
+        points[8] = (0.5, 0.2)
+        for pip, tip in ((10, 12), (14, 16), (18, 20)):
+            points[pip] = (0.5, 0.4)
+            points[tip] = (0.5, 0.6)
+        self.assertEqual(classify_gesture(self.make_hand(points)), "INDEX_UP")
+
+        points[6] = (0.5, 0.6)
+        points[8] = (0.5, 0.8)
+        self.assertEqual(classify_gesture(self.make_hand(points)), "INDEX_DOWN")
+
+    @staticmethod
+    def make_hand(points):
+        return type("Hand", (), {
             "landmark": [type("Point", (), {"x": x, "y": y})() for x, y in points]
         })()
-        self.assertEqual(classify_gesture(hand), "THUMBS_DOWN")
 
 
 class BarcodeScanGateTests(unittest.TestCase):

@@ -24,7 +24,7 @@ Model MediaPipe `hand_landmarker.task` sa pri prvom spustení stiahne automatick
 
 - Pri spustení je skenovanie zapnuté a rozpoznávanie gest vypnuté.
 - Tlačidlo „Zapnúť ovládanie gestami“ pozastaví skener a prepne kameru na rozpoznávanie gest.
-- V režime gest otvorená dlaň obnoví skenovanie, päsť prepne skener do pozastaveného režimu, palec hore pridá 5 kusov a palec dole odoberie 5 kusov.
+- V režime gest otvorená dlaň obnoví skenovanie, ukazovák hore/dole pridá/odoberie 1 kus a palec hore/dole pridá/odoberie 5 kusov. Gesto pauzy odstránené. Pred zmenou množstva vyberte tovar v tabuľke.
 - Tlačidlo „Späť na skenovanie“ manuálne zapne skener.
 - Po rozpoznaní sa kód zobrazí v poli. Zadajte názov a kliknite na tlačidlo „Pridať tovar do databázy“. Pole kódu aj názvu sa potom vyprázdni.
 - Konkrétny tovar vyberte kliknutím v tabuľke. Tlačidlá +1, +5, -1 a -5 upravia množstvo vybraného tovaru.
