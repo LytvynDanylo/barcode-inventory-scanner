@@ -15,34 +15,34 @@ from app import (
 
 
 class InventoryDatabaseTests(unittest.TestCase):
-    def test_scanned_barcode_creates_product_and_duplicate_increments_quantity(self):
+    def test_duplicate_add_does_not_increase_quantity(self):
         with tempfile.TemporaryDirectory() as folder:
             database = InventoryDatabase(Path(folder) / "test.db")
-            database.add_or_increment(" 5901234123457 ", "Чай")
-            database.add_or_increment("5901234123457")
+            database.add_product(" 5901234123457 ", "Чай")
+            database.add_product("5901234123457")
 
             products = database.list_products()
             self.assertEqual(len(products), 1)
-            self.assertEqual(products[0][0:3], ("5901234123457", "Чай", 2))
+            self.assertEqual(products[0][0:3], ("5901234123457", "Чай", 1))
 
     def test_empty_barcode_is_rejected(self):
         with tempfile.TemporaryDirectory() as folder:
             database = InventoryDatabase(Path(folder) / "test.db")
             with self.assertRaises(ValueError):
-                database.add_or_increment(" ")
+                database.add_product(" ")
 
-    def test_repeat_scan_increments_and_gesture_decrements_then_deletes_at_zero(self):
+    def test_explicit_quantity_adjustment_supports_plus_and_minus_five(self):
         with tempfile.TemporaryDirectory() as folder:
             database = InventoryDatabase(Path(folder) / "test.db")
-            database.add_or_increment("12345", "Part")
-            self.assertTrue(database.increment_if_exists("12345"))
-            self.assertEqual(database.list_products()[0][2], 2)
+            database.add_product("12345", "Part")
+            self.assertEqual(database.adjust_quantity("12345", 5), "adjusted")
+            self.assertEqual(database.list_products()[0][2], 6)
 
-            self.assertEqual(database.decrement_or_delete("12345"), "decremented")
+            self.assertEqual(database.adjust_quantity("12345", -5), "adjusted")
             self.assertEqual(database.list_products()[0][2], 1)
-            self.assertEqual(database.decrement_or_delete("12345"), "deleted")
+            self.assertEqual(database.adjust_quantity("12345", -5), "deleted")
             self.assertEqual(database.list_products(), [])
-            self.assertEqual(database.decrement_or_delete("12345"), "missing")
+            self.assertEqual(database.adjust_quantity("12345", -5), "missing")
 
 
 class GestureDebouncerTests(unittest.TestCase):
