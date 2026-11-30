@@ -5,13 +5,15 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from app import (
+from barcode_scanner import (
     BarcodeScanGate,
-    GestureDebouncer,
-    InventoryDatabase,
-    classify_gesture,
     decode_linear_barcode,
 )
+from gesture_controls import (
+    GestureDebouncer,
+    classify_gesture,
+)
+from inventory_database import InventoryDatabase
 
 
 class InventoryDatabaseTests(unittest.TestCase):

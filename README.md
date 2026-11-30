@@ -36,3 +36,18 @@ Množstvo sa nezníži pod nulu. Ak by sa odobratím dosiahla nula, tovar sa ods
 ## Tabuľka databázy
 
 `products`: čiarový kód (jedinečný kľúč), názov, množstvo a čas poslednej aktualizácie.
+
+## Štruktúra projektu
+
+- `app.py` — vstupný bod aplikácie a spracovanie argumentov príkazového riadka.
+- `inventory_window.py` — používateľské rozhranie, kamera a koordinácia skenovania.
+- `inventory_database.py` — operácie s databázou SQLite.
+- `barcode_scanner.py` — dekódovanie čiarových kódov a ochrana przed opakovaným skenom.
+- `gesture_controls.py` — rozpoznávanie gest a filtrovanie krátkych chybných detekcií.
+- `test_app.py` — automatické testy databázy, gest a dekódovania.
+
+Spustenie testov:
+
+```powershell
+python -m unittest
+```
