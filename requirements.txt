@@ -1,0 +1,5 @@
+opencv-contrib-python>=4.10
+mediapipe>=0.10.9
+numpy>=1.24
+Pillow>=10
+zxing-cpp>=2.2
