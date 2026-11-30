@@ -52,7 +52,7 @@ class InventoryDatabase:
         finally:
             connection.close()
 
-    def add_or_increment(self, barcode, name=""):
+    def add_product(self, barcode, name=""):
         barcode = barcode.strip()
         if not barcode:
             raise ValueError("Čiarový kód nesmie byť prázdny")
@@ -67,47 +67,39 @@ class InventoryDatabase:
                         WHEN excluded.name <> '' THEN excluded.name
                         ELSE products.name
                     END,
-                    quantity = products.quantity + 1,
                     updated_at = CURRENT_TIMESTAMP
                 """,
                 (barcode, name),
             )
 
-    def increment_if_exists(self, barcode):
-        with self._connect() as connection:
-            cursor = connection.execute(
-                """
-                UPDATE products
-                SET quantity = quantity + 1, updated_at = CURRENT_TIMESTAMP
-                WHERE barcode = ?
-                """,
-                (barcode.strip(),),
-            )
-            return cursor.rowcount > 0
-
-    def decrement_or_delete(self, barcode):
+    def adjust_quantity(self, barcode, amount):
+        barcode = barcode.strip()
+        if amount == 0:
+            return "missing" if not barcode else "unchanged"
         with self._connect() as connection:
             row = connection.execute(
                 "SELECT quantity FROM products WHERE barcode = ?",
-                (barcode.strip(),),
+                (barcode,),
             ).fetchone()
             if row is None:
                 return "missing"
-            if row[0] <= 1:
+
+            quantity = max(0, row[0] + amount)
+            if quantity == 0:
                 connection.execute(
                     "DELETE FROM products WHERE barcode = ?",
-                    (barcode.strip(),),
+                    (barcode,),
                 )
                 return "deleted"
             connection.execute(
                 """
                 UPDATE products
-                SET quantity = quantity - 1, updated_at = CURRENT_TIMESTAMP
+                SET quantity = ?, updated_at = CURRENT_TIMESTAMP
                 WHERE barcode = ?
                 """,
-                (barcode.strip(),),
+                (quantity, barcode),
             )
-            return "decremented"
+            return "adjusted"
 
     def list_products(self):
         with self._connect() as connection:
@@ -231,7 +223,8 @@ class BarcodeInventoryApp:
     def __init__(self, root, database_path, camera_index=0):
         self.root = root
         self.root.title("Evidencia tovaru podľa čiarových kódov")
-        self.root.geometry("1100x720")
+        self.root.geometry("1400x820")
+        self.root.minsize(1100, 720)
         self.database = InventoryDatabase(database_path)
         self.camera_index = camera_index
 
@@ -283,8 +276,8 @@ class BarcodeInventoryApp:
             left,
             text=(
                 "V režime gest: otvorená dlaň — spustiť skenovanie; "
-                "päsť — pozastaviť; palec hore — pridať položku; "
-                "palec dole — odobrať posledný kus."
+                "päsť — pozastaviť; palec hore — pridať 5 kusov; "
+                "palec dole — odobrať 5 kusov."
             ),
         ).pack(anchor="w", pady=(4, 0))
 
@@ -303,10 +296,26 @@ class BarcodeInventoryApp:
         )
         self.add_button = ttk.Button(
             right,
-            text="Pridať / zvýšiť množstvo o 1",
+            text="Pridať tovar do databázy",
             command=self._add_product,
         )
         self.add_button.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 12))
+
+        quantity_controls = ttk.Frame(right)
+        quantity_controls.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(0, 8))
+        quantity_controls.columnconfigure((0, 1, 2, 3), weight=1)
+        ttk.Button(quantity_controls, text="+1", command=lambda: self._adjust_selected_quantity(1)).grid(
+            row=0, column=0, sticky="ew", padx=(0, 4)
+        )
+        ttk.Button(quantity_controls, text="+5", command=lambda: self._adjust_selected_quantity(5)).grid(
+            row=0, column=1, sticky="ew", padx=4
+        )
+        ttk.Button(quantity_controls, text="-1", command=lambda: self._adjust_selected_quantity(-1)).grid(
+            row=0, column=2, sticky="ew", padx=4
+        )
+        ttk.Button(quantity_controls, text="-5", command=lambda: self._adjust_selected_quantity(-5)).grid(
+            row=0, column=3, sticky="ew", padx=(4, 0)
+        )
 
         columns = ("barcode", "name", "quantity")
         self.products = ttk.Treeview(right, columns=columns, show="headings", height=12)
@@ -316,7 +325,8 @@ class BarcodeInventoryApp:
         self.products.column("barcode", width=145)
         self.products.column("name", width=145)
         self.products.column("quantity", width=65, anchor="center")
-        self.products.grid(row=4, column=0, columnspan=2, sticky="nsew")
+        self.products.grid(row=5, column=0, columnspan=2, sticky="nsew")
+        right.rowconfigure(5, weight=1)
         right.columnconfigure(1, weight=1)
 
     def _start_camera(self):
@@ -345,7 +355,7 @@ class BarcodeInventoryApp:
                 ) from error
 
         options = mp.tasks.vision.HandLandmarkerOptions(
-            base_options=mp.tasks.BaseOptions(model_asset_path=str(model_path)),
+            base_options=mp.tasks.BaseOptions(model_asset_buffer=model_path.read_bytes()),
             running_mode=mp.tasks.vision.RunningMode.VIDEO,
             num_hands=1,
             min_hand_detection_confidence=0.6,
@@ -469,52 +479,42 @@ class BarcodeInventoryApp:
         elif action == "FIST":
             self._set_mode("scan", scanning_enabled=False)
         elif action == "THUMBS_UP":
-            if not self.last_barcode:
-                self.status_var.set("Najprv naskenujte čiarový kód")
-                return
-            self.barcode_var.set(self.last_barcode)
-            self._add_product()
+            self._adjust_selected_quantity(5)
         elif action == "THUMBS_DOWN":
-            self._remove_last_product_unit()
+            self._adjust_selected_quantity(-5)
 
     def _handle_scan(self, barcode):
         self.last_barcode = barcode
         self.barcode_var.set(barcode)
-        try:
-            incremented = self.database.increment_if_exists(barcode)
-        except sqlite3.Error as error:
-            messagebox.showerror("Chyba databázy", str(error))
-            return
+        self.status_var.set(
+            f"Rozpoznaný kód {barcode}: zadajte názov a pridajte tovar"
+        )
 
-        if incremented:
-            self.status_var.set(
-                f"Opätovné skenovanie: {barcode}; množstvo zvýšené o 1"
-            )
-            self._refresh_products()
-        else:
-            self.status_var.set(
-                f"Nový kód {barcode}: zadajte názov a pridajte tovar"
-            )
+    def _get_selected_barcode(self):
+        selection = self.products.selection()
+        if selection:
+            return str(self.products.item(selection[0], "values")[0])
+        return self.last_barcode
 
-    def _remove_last_product_unit(self):
-        if not self.last_barcode:
-            self.status_var.set("Nie je vybraný posledný naskenovaný tovar")
+    def _adjust_selected_quantity(self, amount):
+        barcode = self._get_selected_barcode()
+        if not barcode:
+            self.status_var.set("Najprv vyberte tovar v tabuľke alebo naskenujte čiarový kód")
             return
         try:
-            result = self.database.decrement_or_delete(self.last_barcode)
+            result = self.database.adjust_quantity(barcode, amount)
         except sqlite3.Error as error:
             messagebox.showerror("Chyba databázy", str(error))
             return
 
         if result == "missing":
-            self.status_var.set("Posledný čiarový kód sa v databáze nenachádza")
+            self.status_var.set("Vybraný čiarový kód sa v databáze nenachádza")
         elif result == "deleted":
-            self.status_var.set(
-                "Posledný kus bol odstránený; tovar bol vymazaný z databázy"
-            )
+            self.status_var.set("Množstvo kleslo na nulu; tovar bol odstránený")
             self._refresh_products()
         else:
-            self.status_var.set("Množstvo posledného tovaru sa znížilo o 1")
+            sign = "+" if amount > 0 else ""
+            self.status_var.set(f"Množstvo tovaru {barcode} upravené o {sign}{amount}")
             self._refresh_products()
 
     def _toggle_mode(self):
@@ -577,12 +577,14 @@ class BarcodeInventoryApp:
             self.status_var.set("Najprv naskenujte čiarový kód")
             return
         try:
-            self.database.add_or_increment(barcode, self.name_var.get())
+            self.database.add_product(barcode, self.name_var.get())
         except (sqlite3.Error, ValueError) as error:
             messagebox.showerror("Chyba databázy", str(error))
             return
-        self.status_var.set(f"Uložené: {barcode}; množstvo zvýšené o 1")
+        self.status_var.set(f"Tovar uložený: {barcode}")
         self._refresh_products()
+        self.barcode_var.set("")
+        self.name_var.set("")
 
     def _refresh_products(self):
         for item in self.products.get_children():
