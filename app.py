@@ -131,8 +131,24 @@ def classify_gesture(hand_landmarks):
         return "THUMBS_UP"
     if extended == 4:
         return "OPEN_PALM"
-    if extended == 0:
-        return "FIST"
+    index_up = (
+        points[8].y < points[6].y < points[5].y
+        and all(
+            points[tip].y > points[pip].y
+            for tip, pip in ((12, 10), (16, 14), (20, 18))
+        )
+    )
+    index_down = (
+        points[8].y > points[6].y > points[5].y
+        and all(
+            points[tip].y > points[pip].y
+            for tip, pip in ((12, 10), (16, 14), (20, 18))
+        )
+    )
+    if index_up:
+        return "INDEX_UP"
+    if index_down:
+        return "INDEX_DOWN"
     return "UNKNOWN"
 
 
@@ -249,19 +265,69 @@ class BarcodeInventoryApp:
         self.root.after(30, self._show_frame)
 
     def _build_ui(self):
+        style = ttk.Style(self.root)
+        if "clam" in style.theme_names():
+            style.theme_use("clam")
+        self.root.configure(background="#f3f5f8")
+        style.configure("TFrame", background="#f3f5f8")
+        style.configure("TLabel", background="#ffffff", foreground="#243247")
+        style.configure(
+            "Section.TLabelframe",
+            background="#ffffff",
+            bordercolor="#dce3ed",
+            relief="solid",
+            padding=12,
+        )
+        style.configure(
+            "Section.TLabelframe.Label",
+            background="#ffffff",
+            foreground="#172b4d",
+            font=("Segoe UI", 12, "bold"),
+        )
+        style.configure(
+            "Primary.TButton",
+            background="#1769aa",
+            foreground="#ffffff",
+            font=("Segoe UI", 10, "bold"),
+            padding=(10, 7),
+        )
+        style.map(
+            "Primary.TButton",
+            background=[("active", "#12578f"), ("pressed", "#0d4778")],
+        )
+        style.configure(
+            "Treeview",
+            background="#ffffff",
+            fieldbackground="#ffffff",
+            rowheight=30,
+            font=("Segoe UI", 10),
+        )
+        style.configure(
+            "Treeview.Heading",
+            background="#e8eef5",
+            foreground="#243247",
+            font=("Segoe UI", 10, "bold"),
+            padding=(6, 8),
+        )
+        style.map(
+            "Treeview",
+            background=[("selected", "#cfe5f7")],
+            foreground=[("selected", "#172b4d")],
+        )
+
         self.root.columnconfigure(0, weight=3)
         self.root.columnconfigure(1, weight=2)
         self.root.rowconfigure(0, weight=1)
 
-        left = ttk.Frame(self.root, padding=12)
-        left.grid(row=0, column=0, sticky="nsew")
-        right = ttk.Frame(self.root, padding=12)
-        right.grid(row=0, column=1, sticky="nsew")
-        right.rowconfigure(4, weight=1)
-
-        ttk.Label(left, text="Obraz z kamery", font=("Segoe UI", 15, "bold")).pack(
-            anchor="w", pady=(0, 8)
+        left = ttk.LabelFrame(
+            self.root, text="Kamera a ovládanie", style="Section.TLabelframe"
         )
+        left.grid(row=0, column=0, sticky="nsew", padx=(12, 6), pady=12)
+        right = ttk.LabelFrame(
+            self.root, text="Tovar", style="Section.TLabelframe"
+        )
+        right.grid(row=0, column=1, sticky="nsew", padx=(6, 12), pady=12)
+
         self.video_label = ttk.Label(left, text="Pripájam sa ku kamere...")
         self.video_label.pack(fill="both", expand=True)
         self.status_var = tk.StringVar(value="Skenovanie je zapnuté")
@@ -275,15 +341,13 @@ class BarcodeInventoryApp:
         ttk.Label(
             left,
             text=(
-                "V režime gest: otvorená dlaň — spustiť skenovanie; "
-                "päsť — pozastaviť; palec hore — pridať 5 kusov; "
-                "palec dole — odobrať 5 kusov."
+                "V režime gest: otvorená dlaň — späť na skenovanie; "
+                "ukazovák hore/dole — pridať/ubrať 1; "
+                "palec hore/dole — pridať/ubrať 5."
             ),
+            wraplength=520,
         ).pack(anchor="w", pady=(4, 0))
 
-        ttk.Label(right, text="Pridať do databázy", font=("Segoe UI", 15, "bold")).grid(
-            row=0, column=0, columnspan=2, sticky="w", pady=(0, 8)
-        )
         ttk.Label(right, text="Čiarový kód").grid(row=1, column=0, sticky="w")
         self.barcode_var = tk.StringVar()
         ttk.Entry(right, textvariable=self.barcode_var).grid(
@@ -298,12 +362,14 @@ class BarcodeInventoryApp:
             right,
             text="Pridať tovar do databázy",
             command=self._add_product,
+            style="Primary.TButton",
         )
         self.add_button.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(4, 12))
 
         quantity_controls = ttk.Frame(right)
         quantity_controls.grid(row=4, column=0, columnspan=2, sticky="ew", pady=(0, 8))
-        quantity_controls.columnconfigure((0, 1, 2, 3), weight=1)
+        for column in range(4):
+            quantity_controls.columnconfigure(column, weight=1)
         ttk.Button(quantity_controls, text="+1", command=lambda: self._adjust_selected_quantity(1)).grid(
             row=0, column=0, sticky="ew", padx=(0, 4)
         )
@@ -476,8 +542,10 @@ class BarcodeInventoryApp:
             return
         if action == "OPEN_PALM":
             self._set_mode("scan", scanning_enabled=True)
-        elif action == "FIST":
-            self._set_mode("scan", scanning_enabled=False)
+        elif action == "INDEX_UP":
+            self._adjust_selected_quantity(1)
+        elif action == "INDEX_DOWN":
+            self._adjust_selected_quantity(-1)
         elif action == "THUMBS_UP":
             self._adjust_selected_quantity(5)
         elif action == "THUMBS_DOWN":
@@ -494,12 +562,12 @@ class BarcodeInventoryApp:
         selection = self.products.selection()
         if selection:
             return str(self.products.item(selection[0], "values")[0])
-        return self.last_barcode
+        return ""
 
     def _adjust_selected_quantity(self, amount):
         barcode = self._get_selected_barcode()
         if not barcode:
-            self.status_var.set("Najprv vyberte tovar v tabuľke alebo naskenujte čiarový kód")
+            self.status_var.set("Najprv vyberte tovar v tabuľke")
             return
         try:
             result = self.database.adjust_quantity(barcode, amount)
@@ -587,10 +655,16 @@ class BarcodeInventoryApp:
         self.name_var.set("")
 
     def _refresh_products(self):
+        selected_barcode = self._get_selected_barcode()
         for item in self.products.get_children():
             self.products.delete(item)
         for barcode, name, quantity, _updated_at in self.database.list_products():
-            self.products.insert("", "end", values=(barcode, name or "—", quantity))
+            item = self.products.insert(
+                "", "end", values=(barcode, name or "—", quantity)
+            )
+            if barcode == selected_barcode:
+                self.products.selection_set(item)
+                self.products.focus(item)
 
     def close(self):
         self.stop_event.set()
