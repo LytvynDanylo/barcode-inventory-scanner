@@ -48,28 +48,34 @@ class InventoryDatabaseTests(unittest.TestCase):
 class GestureDebouncerTests(unittest.TestCase):
     def test_emits_stable_gesture_once_until_hand_is_released(self):
         debouncer = GestureDebouncer(required_frames=2)
-        self.assertIsNone(debouncer.update("OPEN_PALM"))
-        self.assertEqual(debouncer.update("OPEN_PALM"), "OPEN_PALM")
-        self.assertIsNone(debouncer.update("OPEN_PALM"))
+        self.assertIsNone(debouncer.update("LEFT_INDEX"))
+        self.assertEqual(debouncer.update("LEFT_INDEX"), "LEFT_INDEX")
+        self.assertIsNone(debouncer.update("LEFT_INDEX"))
         debouncer.update("UNKNOWN")
         debouncer.update("UNKNOWN")
-        self.assertIsNone(debouncer.update("FIST"))
-        self.assertEqual(debouncer.update("FIST"), "FIST")
+        self.assertIsNone(debouncer.update("RIGHT_THUMB"))
+        self.assertEqual(debouncer.update("RIGHT_THUMB"), "RIGHT_THUMB")
 
     def test_reset_allows_same_gesture_to_be_emitted_again(self):
         debouncer = GestureDebouncer(required_frames=1)
-        self.assertEqual(debouncer.update("OPEN_PALM"), "OPEN_PALM")
+        self.assertEqual(debouncer.update("LEFT_THUMB"), "LEFT_THUMB")
         debouncer.reset()
-        self.assertEqual(debouncer.update("OPEN_PALM"), "OPEN_PALM")
+        self.assertEqual(debouncer.update("LEFT_THUMB"), "LEFT_THUMB")
 
-    def test_thumb_down_is_a_distinct_gesture(self):
+    def test_thumb_gesture_uses_hand_side(self):
         points = [(0.5, 0.5)] * 21
         points[2] = (0.5, 0.4)
-        points[3] = (0.5, 0.6)
-        points[4] = (0.5, 0.8)
-        self.assertEqual(classify_gesture(self.make_hand(points)), "THUMBS_DOWN")
+        points[3] = (0.5, 0.3)
+        points[4] = (0.5, 0.2)
+        points[6] = (0.5, 0.6)
+        points[8] = (0.5, 0.8)
+        for pip, tip in ((10, 12), (14, 16), (18, 20)):
+            points[pip] = (0.5, 0.6)
+            points[tip] = (0.5, 0.8)
+        self.assertEqual(classify_gesture(self.make_hand(points), "Left"), "LEFT_THUMB")
+        self.assertEqual(classify_gesture(self.make_hand(points), "Right"), "RIGHT_THUMB")
 
-    def test_index_finger_up_and_down_are_distinct_gestures(self):
+    def test_index_gesture_uses_hand_side(self):
         points = [(0.5, 0.5)] * 21
         points[5] = (0.5, 0.5)
         points[6] = (0.5, 0.4)
@@ -77,11 +83,16 @@ class GestureDebouncerTests(unittest.TestCase):
         for pip, tip in ((10, 12), (14, 16), (18, 20)):
             points[pip] = (0.5, 0.4)
             points[tip] = (0.5, 0.6)
-        self.assertEqual(classify_gesture(self.make_hand(points)), "INDEX_UP")
+        hand = self.make_hand(points)
+        self.assertEqual(classify_gesture(hand, "Left"), "LEFT_INDEX")
+        self.assertEqual(classify_gesture(hand, "Right"), "RIGHT_INDEX")
 
-        points[6] = (0.5, 0.6)
-        points[8] = (0.5, 0.8)
-        self.assertEqual(classify_gesture(self.make_hand(points)), "INDEX_DOWN")
+    def test_open_palm_does_not_trigger_a_gesture_action(self):
+        points = [(0.5, 0.5)] * 21
+        for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18)):
+            points[tip] = (0.5, 0.2)
+            points[pip] = (0.5, 0.4)
+        self.assertEqual(classify_gesture(self.make_hand(points), "Left"), "UNKNOWN")
 
     @staticmethod
     def make_hand(points):
