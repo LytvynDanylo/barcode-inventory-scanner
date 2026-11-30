@@ -111,44 +111,31 @@ class InventoryDatabase:
             ).fetchall()
 
 
-def classify_gesture(hand_landmarks):
+def classify_gesture(hand_landmarks, handedness):
     points = hand_landmarks.landmark
-    extended = sum(
-        points[tip].y < points[pip].y
-        for tip, pip in ((8, 6), (12, 10), (16, 14), (20, 18))
+    hand_side = str(handedness).upper()
+    if hand_side not in ("LEFT", "RIGHT"):
+        return "UNKNOWN"
+
+    other_fingers_curled = all(
+        points[tip].y > points[pip].y
+        for tip, pip in ((12, 10), (16, 14), (20, 18))
     )
-    thumb_up = (
-        points[4].y < points[3].y < points[2].y
-        and extended <= 1
-    )
-    thumb_down = (
-        points[4].y > points[3].y > points[2].y
-        and extended <= 1
-    )
-    if thumb_down:
-        return "THUMBS_DOWN"
-    if thumb_up:
-        return "THUMBS_UP"
-    if extended == 4:
-        return "OPEN_PALM"
     index_up = (
         points[8].y < points[6].y < points[5].y
-        and all(
-            points[tip].y > points[pip].y
-            for tip, pip in ((12, 10), (16, 14), (20, 18))
-        )
-    )
-    index_down = (
-        points[8].y > points[6].y > points[5].y
-        and all(
-            points[tip].y > points[pip].y
-            for tip, pip in ((12, 10), (16, 14), (20, 18))
-        )
+        and other_fingers_curled
     )
     if index_up:
-        return "INDEX_UP"
-    if index_down:
-        return "INDEX_DOWN"
+        return f"{hand_side}_INDEX"
+
+    index_curled = points[8].y > points[6].y
+    thumb_up = (
+        points[4].y < points[3].y < points[2].y
+        and index_curled
+        and other_fingers_curled
+    )
+    if thumb_up:
+        return f"{hand_side}_THUMB"
     return "UNKNOWN"
 
 
@@ -341,9 +328,9 @@ class BarcodeInventoryApp:
         ttk.Label(
             left,
             text=(
-                "V režime gest: otvorená dlaň — späť na skenovanie; "
-                "ukazovák hore/dole — pridať/ubrať 1; "
-                "palec hore/dole — pridať/ubrať 5."
+                "V režime gest: ľavý palec hore +5, pravý palec hore -5; "
+                "ľavý ukazovák hore +1, pravý ukazovák hore -1; "
+                "režim zmeníte tlačidlom. Najprv vyberte tovar v tabuľke."
             ),
             wraplength=520,
         ).pack(anchor="w", pady=(4, 0))
@@ -455,8 +442,15 @@ class BarcodeInventoryApp:
 
                 if result.hand_landmarks:
                     hand_points = result.hand_landmarks[0]
+                    # The frame is mirrored above, matching MediaPipe's handedness convention.
+                    handedness = (
+                        result.handedness[0][0].category_name
+                        if result.handedness and result.handedness[0]
+                        else "UNKNOWN"
+                    )
                     gesture = classify_gesture(
-                        types.SimpleNamespace(landmark=hand_points)
+                        types.SimpleNamespace(landmark=hand_points),
+                        handedness,
                     )
                     for point in hand_points:
                         cv2.circle(
@@ -540,15 +534,13 @@ class BarcodeInventoryApp:
     def _handle_gesture(self, action):
         if self.mode != "gesture":
             return
-        if action == "OPEN_PALM":
-            self._set_mode("scan", scanning_enabled=True)
-        elif action == "INDEX_UP":
+        if action == "LEFT_INDEX":
             self._adjust_selected_quantity(1)
-        elif action == "INDEX_DOWN":
+        elif action == "RIGHT_INDEX":
             self._adjust_selected_quantity(-1)
-        elif action == "THUMBS_UP":
+        elif action == "LEFT_THUMB":
             self._adjust_selected_quantity(5)
-        elif action == "THUMBS_DOWN":
+        elif action == "RIGHT_THUMB":
             self._adjust_selected_quantity(-5)
 
     def _handle_scan(self, barcode):

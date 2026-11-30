@@ -24,12 +24,14 @@ Model MediaPipe `hand_landmarker.task` sa pri prvom spustení stiahne automatick
 
 - Pri spustení je skenovanie zapnuté a rozpoznávanie gest vypnuté.
 - Tlačidlo „Zapnúť ovládanie gestami“ pozastaví skener a prepne kameru na rozpoznávanie gest.
-- V režime gest otvorená dlaň obnoví skenovanie, ukazovák hore/dole pridá/odoberie 1 kus a palec hore/dole pridá/odoberie 5 kusov. Gesto pauzy odstránené. Pred zmenou množstva vyberte tovar v tabuľke.
+- V režime gest zdvihnutý palec ľavej ruky pridá 5 kusov, zdvihnutý palec pravej ruky odoberie 5 kusov, zdvihnutý ukazovák ľavej ruky pridá 1 kus a zdvihnutý ukazovák pravej ruky odoberie 1 kus. Režimy sa prepínajú tlačidlom; otvorená dlaň sa ignoruje. Pred zmenou množstva vyberte tovar v tabuľke.
 - Tlačidlo „Späť na skenovanie“ manuálne zapne skener.
 - Po rozpoznaní sa kód zobrazí v poli. Zadajte názov a kliknite na tlačidlo „Pridať tovar do databázy“. Pole kódu aj názvu sa potom vyprázdni.
 - Konkrétny tovar vyberte kliknutím v tabuľke. Tlačidlá +1, +5, -1 a -5 upravia množstvo vybraného tovaru.
 
-Nový kód je najskôr potrebné manuálne pridať spolu s názvom. Opätovné naskenovanie tovaru ho automaticky nepridá; množstvo sa mení iba explicitne tlačidlami alebo gestami. Ak nie je v tabuľke nič vybrané, gestá upravia naposledy naskenovaný alebo zadaný čiarový kód.
+Nový kód je najskôr potrebné manuálne pridať spolu s názvom. Opätovné naskenovanie tovaru ho automaticky nepridá; množstvo sa mení iba explicitne tlačidlami alebo gestami. Gestá menia množstvo iba vybraného tovaru v tabuľke.
+
+Množstvo sa nezníži pod nulu. Ak by sa odobratím dosiahla nula, tovar sa odstráni z databázy.
 
 ## Tabuľka databázy
 
